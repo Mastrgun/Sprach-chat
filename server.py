@@ -1,13 +1,10 @@
-# Datei: server.py
 import socketio
 import eventlet
 
-# Erstelle einen Socket.IO Server
 sio = socketio.Server(async_mode='eventlet')
-# Erstelle die Web-App
 app = socketio.WSGIApp(sio)
 
-print("Server startet...")
+print("Server (v2 Rooms) startet...")
 
 @sio.event
 def connect(sid, environ):
@@ -15,15 +12,24 @@ def connect(sid, environ):
 
 @sio.event
 def disconnect(sid):
+    # Verlässt automatisch alle Räume
     print(f"User getrennt: {sid}")
 
-@sio.event
+@sio.on('join_room')
+def on_join(sid, room_name):
+    # User tritt einem Raum bei
+    sio.enter_room(sid, room_name)
+    print(f"{sid} ist Raum '{room_name}' beigetreten.")
+
+@sio.on('audio_stream')
 def audio_stream(sid, data):
-    # Der Server empfängt Audio von einem Client
-    # und sendet es sofort an ALLE ANDEREN (broadcast) weiter.
-    # skip_sid=sid sorgt dafür, dass du dich nicht selbst hörst.
-    sio.emit('audio_replay', data, skip_sid=sid)
+    # data ist jetzt ein Dictionary: {'audio': bytes, 'room': 'Gaming'}
+    room = data.get('room')
+    audio_bytes = data.get('audio')
+    
+    if room and audio_bytes:
+        # Nur an Leute im GLEICHEN Raum senden
+        sio.emit('audio_replay', audio_bytes, room=room, skip_sid=sid)
 
 if __name__ == '__main__':
-    # Startet den Server auf Port 5000
     eventlet.wsgi.server(eventlet.listen(('', 5000)), app)
